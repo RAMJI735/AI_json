@@ -1,0 +1,158 @@
+'use client'
+import Image from "next/image";
+import { useState } from "react";
+import { TestApi } from "../../service/testApi";
+
+export default function Home() {
+  const [data, setdata] = useState({ provider: "lmstudio" });
+  const [activeAction, setActiveAction] = useState(null);
+  const [progress, setProgress] = useState(null);
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState("");
+
+  const loading = activeAction !== null;
+
+  const runWithProgress = async (actionName, apiFn) => {
+    const jobId = `job_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    setActiveAction(actionName);
+    setError("");
+    setResult(null);
+    setProgress({ percent: 0, message: "Starting...", state: "running" });
+
+    try {
+      const startRes = await apiFn({ ...data, jobId, async: true });
+      if (!startRes?.async) {
+        setResult(startRes);
+        setProgress({ percent: 100, message: "Completed", state: "done" });
+        return;
+      }
+
+      let consecutiveFailures = 0;
+      while (true) {
+        await new Promise((r) => setTimeout(r, 600));
+        try {
+          const status = await TestApi.getProgress(jobId);
+          consecutiveFailures = 0;
+          setProgress((prev) => ({
+            ...status,
+            percent:
+              status.state === "failed"
+                ? status.percent
+                : Math.max(prev?.percent ?? 0, status.percent ?? 0),
+          }));
+          if (status.state === "done") {
+            if (status.result) setResult(status.result);
+            break;
+          }
+          if (status.state === "failed") {
+            setError(status.error || status.message || "Job failed");
+            break;
+          }
+        } catch (pollErr) {
+          const pollData = pollErr?.response?.data;
+          if (pollData?.state === "failed") {
+            setProgress(pollData);
+            setError(pollData.error || pollData.message || "Job failed");
+            break;
+          }
+          consecutiveFailures++;
+          if (consecutiveFailures >= 8) {
+            const msg = "Lost connection to backend while checking progress.";
+            setError(msg);
+            setProgress((prev) => ({ ...(prev || {}), state: "failed", message: msg }));
+            break;
+          }
+        }
+      }
+    } catch (err) {
+      const msg = err?.response?.data?.error || err.message;
+      setError(msg);
+      setProgress({ percent: 100, message: `Failed: ${msg}`, state: "failed" });
+    } finally {
+      setActiveAction(null);
+    }
+  };
+
+  const handleSubmit = () => runWithProgress("test", TestApi.post);
+  const handleExportJson = () => runWithProgress("export", TestApi.exportJson);
+
+  const handleDownloadJson = () => {
+    if (!result?.workflowJson) return;
+    const blob = new Blob([JSON.stringify(result.workflowJson, null, 4)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${(data.permitName || "workflow").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const OnchngeFn = (e) => {
+    setdata({
+      ...data, [e.target.name]: e.target.value
+    });
+  };
+
+  return (
+    <div className="flex flex-col flex-1 items-center justify-center gap-3 p-6 bg-zinc-50 font-sans dark:bg-black">
+      <select name="provider" value={data.provider} onChange={OnchngeFn} className="border border-zinc-200 rounded-md p-2 w-80">
+        <option value="lmstudio">LM Studio (Local)</option>
+        <option value="cloudflare">Cloudflare Workers AI (@cf/qwen/qwen3-30b-a3b-fp8)</option>
+        <option value="groq">Groq (openai/gpt-oss-120b)</option>
+        <option value="gemini">Gemini</option>
+      </select>
+      <input type="text" onChange={OnchngeFn} name="url" placeholder="Enter URL (optional)" className="border border-zinc-200 rounded-md p-2 w-80" />
+      <input type="text" onChange={OnchngeFn} name="permitName" placeholder="Permit Name for JSON (e.g. Sign)" className="border border-zinc-200 rounded-md p-2 w-80" />
+      <input type="text" onChange={OnchngeFn} name="prompt" placeholder="Enter AI Prompt" className="border border-zinc-200 rounded-md p-2 w-80" />
+
+      <div className="flex gap-2">
+        <button onClick={handleSubmit} disabled={loading} className="border border-zinc-300 rounded-md px-4 py-2">
+          {activeAction === "test" ? "Running..." : "Test AI"}
+        </button>
+        <button onClick={handleExportJson} disabled={loading} className="border border-zinc-300 rounded-md px-4 py-2">
+          {activeAction === "export" ? "Exporting..." : "Export Sample JSON"}
+        </button>
+      </div>
+
+      {progress && (
+        <div className="w-80 flex flex-col gap-1">
+          <div className="flex justify-between text-xs">
+            <span>{progress.message}</span>
+            <span className="font-semibold">{progress.percent}%</span>
+          </div>
+          <div className="w-full h-2 bg-zinc-200 rounded-full overflow-hidden">
+            <div
+              className={`h-full transition-all duration-300 ${progress.state === "failed" ? "bg-red-500" : "bg-blue-600"}`}
+              style={{ width: `${progress.percent}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {error && <p className="text-red-500 text-sm">{error}</p>}
+
+      {result?.aiSummary && (
+        <div className="w-full max-w-3xl border border-zinc-200 rounded-md p-3 text-sm bg-white dark:bg-zinc-900">
+          {result.aiSummary}
+        </div>
+      )}
+
+      {result?.workflowJson && (
+        <div className="w-full max-w-3xl flex flex-col gap-2 mt-4">
+          <div className="flex items-center justify-between text-sm">
+            <span>
+              Saved: {result.filePath || result.exportedFilePath}
+              {result.meta ? ` (${result.meta.sectionCount} sections, ${result.meta.fieldCount} fields)` : ""}
+            </span>
+            <button onClick={handleDownloadJson} className="border border-zinc-300 rounded-md px-3 py-1">
+              Download JSON
+            </button>
+          </div>
+          <pre className="max-h-96 overflow-auto border border-zinc-200 rounded-md p-3 text-xs bg-white dark:bg-zinc-900">
+            {JSON.stringify(result.workflowJson, null, 2)}
+          </pre>
+        </div>
+      )}
+    </div>
+  );
+}
