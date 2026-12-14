@@ -12,7 +12,7 @@ export default function Home() {
 
   const loading = activeAction !== null;
 
-  const runWithProgress = async (actionName, apiFn) => {
+  const runWithProgress = async (actionName, apiFn, extraPayload = {}) => {
     const jobId = `job_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     setActiveAction(actionName);
     setError("");
@@ -20,7 +20,7 @@ export default function Home() {
     setProgress({ percent: 0, message: "Starting...", state: "running" });
 
     try {
-      const startRes = await apiFn({ ...data, jobId, async: true });
+      const startRes = await apiFn({ ...data, ...extraPayload, jobId, async: true });
       if (!startRes?.async) {
         setResult(startRes);
         setProgress({ percent: 100, message: "Completed", state: "done" });
@@ -74,15 +74,17 @@ export default function Home() {
   };
 
   const handleSubmit = () => runWithProgress("test", TestApi.post);
-  const handleExportJson = () => runWithProgress("export", TestApi.exportJson);
+  const handleExportFormJson = () => runWithProgress("export-form", TestApi.exportJson, { includeBackOffice: false });
+  const handleExportFullJson = () => runWithProgress("export-full", TestApi.exportJson, { includeBackOffice: true });
 
   const handleDownloadJson = () => {
     if (!result?.workflowJson) return;
     const blob = new Blob([JSON.stringify(result.workflowJson, null, 4)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
+    const baseName = (data.permitName || "workflow").toLowerCase().replace(/[^a-z0-9]+/g, "-");
     a.href = url;
-    a.download = `${(data.permitName || "workflow").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.json`;
+    a.download = `${baseName}${result?.meta?.backOfficeIncluded ? "-full" : ""}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -105,12 +107,15 @@ export default function Home() {
       <input type="text" onChange={OnchngeFn} name="permitName" placeholder="Permit Name for JSON (e.g. Sign)" className="border border-zinc-200 rounded-md p-2 w-80" />
       <input type="text" onChange={OnchngeFn} name="prompt" placeholder="Enter AI Prompt" className="border border-zinc-200 rounded-md p-2 w-80" />
 
-      <div className="flex gap-2">
+      <div className="flex flex-wrap justify-center gap-2">
         <button onClick={handleSubmit} disabled={loading} className="border border-zinc-300 rounded-md px-4 py-2">
           {activeAction === "test" ? "Running..." : "Test AI"}
         </button>
-        <button onClick={handleExportJson} disabled={loading} className="border border-zinc-300 rounded-md px-4 py-2">
-          {activeAction === "export" ? "Exporting..." : "Export Sample JSON"}
+        <button onClick={handleExportFormJson} disabled={loading} className="border border-zinc-300 rounded-md px-4 py-2">
+          {activeAction === "export-form" ? "Exporting Form..." : "Export Form JSON"}
+        </button>
+        <button onClick={handleExportFullJson} disabled={loading} className="border border-zinc-300 rounded-md px-4 py-2">
+          {activeAction === "export-full" ? "Exporting Full..." : "Export Full JSON (With Transaction)"}
         </button>
       </div>
 
@@ -142,7 +147,9 @@ export default function Home() {
           <div className="flex items-center justify-between text-sm">
             <span>
               Saved: {result.filePath || result.exportedFilePath}
-              {result.meta ? ` (${result.meta.sectionCount} sections, ${result.meta.fieldCount} fields)` : ""}
+              {result.meta
+                ? ` (${result.meta.sectionCount} sections, ${result.meta.fieldCount} fields${result.meta.backOfficeIncluded ? ", with transactions" : ", form only"})`
+                : ""}
             </span>
             <button onClick={handleDownloadJson} className="border border-zinc-300 rounded-md px-3 py-1">
               Download JSON
