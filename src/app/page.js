@@ -4,13 +4,14 @@ import { useState } from "react";
 import { TestApi } from "../../service/testApi";
 
 export default function Home() {
-  const [data, setdata] = useState({ provider: "lmstudio" });
+  const [data, setdata] = useState({ provider: "lmstudio", taskMode: "json", useAi: false });
   const [activeAction, setActiveAction] = useState(null);
   const [progress, setProgress] = useState(null);
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
 
   const loading = activeAction !== null;
+  const isJsonMode = (data.taskMode || "json") === "json";
 
   const runWithProgress = async (actionName, apiFn, extraPayload = {}) => {
     const jobId = `job_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -74,8 +75,16 @@ export default function Home() {
   };
 
   const handleSubmit = () => runWithProgress("test", TestApi.post);
-  const handleExportFormJson = () => runWithProgress("export-form", TestApi.exportJson, { includeBackOffice: false });
-  const handleExportFullJson = () => runWithProgress("export-full", TestApi.exportJson, { includeBackOffice: true });
+  const handleExportFormJson = () =>
+    runWithProgress("export-form", TestApi.exportJson, {
+      includeBackOffice: false,
+      useAi: data.useAi === true || data.useAi === "true",
+    });
+  const handleExportFullJson = () =>
+    runWithProgress("export-full", TestApi.exportJson, {
+      includeBackOffice: true,
+      useAi: data.useAi === true || data.useAi === "true",
+    });
 
   const handleDownloadJson = () => {
     if (!result?.workflowJson) return;
@@ -97,6 +106,10 @@ export default function Home() {
 
   return (
     <div className="flex flex-col flex-1 items-center justify-center gap-3 p-6 bg-zinc-50 font-sans dark:bg-black">
+      <select name="taskMode" value={data.taskMode || "json"} onChange={OnchngeFn} className="border border-zinc-200 rounded-md p-2 w-80">
+        <option value="json">Mode: Create JSON</option>
+        <option value="other">Mode: Other</option>
+      </select>
       <select name="provider" value={data.provider} onChange={OnchngeFn} className="border border-zinc-200 rounded-md p-2 w-80">
         <option value="lmstudio">LM Studio (Local)</option>
         <option value="cloudflare">Cloudflare Workers AI (@cf/qwen/qwen3-30b-a3b-fp8)</option>
@@ -104,19 +117,58 @@ export default function Home() {
         <option value="gemini">Gemini</option>
       </select>
       <input type="text" onChange={OnchngeFn} name="url" placeholder="Enter URL (optional)" className="border border-zinc-200 rounded-md p-2 w-80" />
-      <input type="text" onChange={OnchngeFn} name="permitName" placeholder="Permit Name for JSON (e.g. Sign)" className="border border-zinc-200 rounded-md p-2 w-80" />
-      <input type="text" onChange={OnchngeFn} name="prompt" placeholder="Enter AI Prompt" className="border border-zinc-200 rounded-md p-2 w-80" />
+      {isJsonMode && (
+        <>
+          <input type="text" onChange={OnchngeFn} name="permitName" placeholder="Permit Name for JSON (e.g. Sign)" className="border border-zinc-200 rounded-md p-2 w-80" />
+          <select name="useAi" value={String(data.useAi === true || data.useAi === "true")} onChange={(e) => setdata({ ...data, useAi: e.target.value === "true" })} className="border border-zinc-200 rounded-md p-2 w-80">
+            <option value="false">Export Engine: Fast (No AI - Recommended)</option>
+            <option value="true">Export Engine: Use AI (Custom Prompt)</option>
+          </select>
+          <select name="appStatus" value={data.appStatus || ""} onChange={OnchngeFn} className="border border-zinc-200 rounded-md p-2 w-80">
+            <option value="">Appl. Status: Auto (Permit Issued first)</option>
+            <option value="Permit Issued">Permit Issued</option>
+            <option value="Pending">Pending</option>
+            <option value="Fee Paid">Fee Paid</option>
+            <option value="Ready For Payment">Ready For Payment</option>
+            <option value="Waiting for Signoff">Waiting for Signoff</option>
+            <option value="Waiting for Additional Info">Waiting for Additional Info</option>
+            <option value="Need CSL email Response">Need CSL email Response</option>
+            <option value="Need Owners email Response">Need Owners email Response</option>
+            <option value="Need Owner and CSL email Responses">Need Owner and CSL email Responses</option>
+            <option value="Final Inspection">Final Inspection</option>
+            <option value="Complete">Complete</option>
+            <option value="CO Issued">CO Issued</option>
+            <option value="Certificate Issued">Certificate Issued</option>
+            <option value="Permit Denied">Permit Denied</option>
+            <option value="Reopened">Reopened</option>
+            <option value="Expired">Expired</option>
+            <option value="Due for Renewal">Due for Renewal</option>
+            <option value="All">All (Any Status)</option>
+          </select>
+        </>
+      )}
+      <input
+        type="text"
+        onChange={OnchngeFn}
+        name="prompt"
+        placeholder={isJsonMode ? "Enter JSON prompt / instructions (optional)" : "Enter AI prompt (automation or general task)"}
+        className="border border-zinc-200 rounded-md p-2 w-80"
+      />
 
       <div className="flex flex-wrap justify-center gap-2">
         <button onClick={handleSubmit} disabled={loading} className="border border-zinc-300 rounded-md px-4 py-2">
-          {activeAction === "test" ? "Running..." : "Test AI"}
+          {activeAction === "test" ? "Running..." : isJsonMode ? "Test AI (JSON)" : "Test AI (Other)"}
         </button>
-        <button onClick={handleExportFormJson} disabled={loading} className="border border-zinc-300 rounded-md px-4 py-2">
-          {activeAction === "export-form" ? "Exporting Form..." : "Export Form JSON"}
-        </button>
-        <button onClick={handleExportFullJson} disabled={loading} className="border border-zinc-300 rounded-md px-4 py-2">
-          {activeAction === "export-full" ? "Exporting Full..." : "Export Full JSON (With Transaction)"}
-        </button>
+        {isJsonMode && (
+          <>
+            <button onClick={handleExportFormJson} disabled={loading} className="border border-zinc-300 rounded-md px-4 py-2">
+              {activeAction === "export-form" ? "Exporting Form..." : "Export Form JSON"}
+            </button>
+            <button onClick={handleExportFullJson} disabled={loading} className="border border-zinc-300 rounded-md px-4 py-2">
+              {activeAction === "export-full" ? "Exporting Full..." : "Export Full JSON (With Transaction)"}
+            </button>
+          </>
+        )}
       </div>
 
       {progress && (
@@ -148,7 +200,7 @@ export default function Home() {
             <span>
               Saved: {result.filePath || result.exportedFilePath}
               {result.meta
-                ? ` (${result.meta.sectionCount} sections, ${result.meta.fieldCount} fields${result.meta.backOfficeIncluded ? ", with transactions" : ", form only"})`
+                ? ` (${result.meta.sectionCount} sections, ${result.meta.fieldCount} fields, ${result.meta.generatedBy}${result.meta.backOfficeIncluded ? ", with transactions" : ", form only"})`
                 : ""}
             </span>
             <button onClick={handleDownloadJson} className="border border-zinc-300 rounded-md px-3 py-1">
