@@ -3,6 +3,26 @@ import Image from "next/image";
 import { useState } from "react";
 import { TestApi } from "../../service/testApi";
 
+const toDisplayText = (value) => {
+  if (value == null) return "";
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  if (Array.isArray(value)) {
+    const joined = value
+      .map((item) => (typeof item === "object" && item && "text" in item ? item.text : toDisplayText(item)))
+      .filter(Boolean)
+      .join("\n");
+    return joined || JSON.stringify(value);
+  }
+  if (typeof value === "object") {
+    if (typeof value.text === "string") return value.text;
+    if (typeof value.message === "string") return value.message;
+    return JSON.stringify(value);
+  }
+  return String(value);
+};
+
 export default function Home() {
   const [data, setdata] = useState({ provider: "lmstudio", taskMode: "json", useAi: false });
   const [activeAction, setActiveAction] = useState(null);
@@ -46,14 +66,14 @@ export default function Home() {
             break;
           }
           if (status.state === "failed") {
-            setError(status.error || status.message || "Job failed");
+            setError(toDisplayText(status.error || status.message || "Job failed"));
             break;
           }
         } catch (pollErr) {
           const pollData = pollErr?.response?.data;
           if (pollData?.state === "failed") {
             setProgress(pollData);
-            setError(pollData.error || pollData.message || "Job failed");
+            setError(toDisplayText(pollData.error || pollData.message || "Job failed"));
             break;
           }
           consecutiveFailures++;
@@ -66,7 +86,7 @@ export default function Home() {
         }
       }
     } catch (err) {
-      const msg = err?.response?.data?.error || err.message;
+      const msg = toDisplayText(err?.response?.data?.error || err.message);
       setError(msg);
       setProgress({ percent: 100, message: `Failed: ${msg}`, state: "failed" });
     } finally {
@@ -190,7 +210,7 @@ export default function Home() {
       {progress && (
         <div className="w-80 flex flex-col gap-1">
           <div className="flex justify-between text-xs">
-            <span>{progress.message}</span>
+            <span>{toDisplayText(progress.message)}</span>
             <span className="font-semibold">{progress.percent}%</span>
           </div>
           <div className="w-full h-2 bg-zinc-200 rounded-full overflow-hidden">
@@ -202,11 +222,11 @@ export default function Home() {
         </div>
       )}
 
-      {error && <p className="text-red-500 text-sm">{error}</p>}
+      {error && <p className="text-red-500 text-sm">{toDisplayText(error)}</p>}
 
       {result?.aiSummary && (
-        <div className="w-full max-w-3xl border border-zinc-200 rounded-md p-3 text-sm bg-white dark:bg-zinc-900">
-          {result.aiSummary}
+        <div className="w-full max-w-3xl border border-zinc-200 rounded-md p-3 text-sm bg-white dark:bg-zinc-900 whitespace-pre-wrap">
+          {toDisplayText(result.aiSummary)}
         </div>
       )}
 
@@ -214,7 +234,7 @@ export default function Home() {
         <div className="w-full max-w-3xl flex flex-col gap-2 mt-4">
           <div className="flex items-center justify-between text-sm">
             <span>
-              Saved: {result.filePath || result.exportedFilePath}
+              Saved: {toDisplayText(result.filePath || result.exportedFilePath)}
               {result.meta
                 ? ` (${result.meta.sectionCount} sections, ${result.meta.fieldCount} fields, ${result.meta.generatedBy}${result.meta.backOfficeIncluded ? ", with transactions" : ", form only"})`
                 : ""}
