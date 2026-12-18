@@ -117,6 +117,22 @@ export default function Home() {
         <option value="gemini">Gemini</option>
       </select>
       <input type="text" onChange={OnchngeFn} name="url" placeholder="Enter URL (optional)" className="border border-zinc-200 rounded-md p-2 w-80" />
+      <input
+        type="text"
+        value={data.username || ""}
+        onChange={OnchngeFn}
+        name="username"
+        placeholder="PermitEyes Username (optional, default: fct)"
+        className="border border-zinc-200 rounded-md p-2 w-80"
+      />
+      <input
+        type="password"
+        value={data.password || ""}
+        onChange={OnchngeFn}
+        name="password"
+        placeholder="PermitEyes Password (optional)"
+        className="border border-zinc-200 rounded-md p-2 w-80"
+      />
       {isJsonMode && (
         <>
           <input type="text" onChange={OnchngeFn} name="permitName" placeholder="Permit Name for JSON (e.g. Sign)" className="border border-zinc-200 rounded-md p-2 w-80" />
